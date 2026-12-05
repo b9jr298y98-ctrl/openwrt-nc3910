@@ -20,13 +20,40 @@ cd -- "$build_dir"
 git apply --check "$kit_dir/patches/0001-netcraze-nc3910.patch"
 git apply "$kit_dir/patches/0001-netcraze-nc3910.patch"
 cp "$kit_dir/evidence/feeds.buildinfo" feeds.conf
+cat >> feeds.conf <<'VPN_FEEDS'
+src-git amneziawg https://github.com/Slava-Shchipunov/awg-openwrt.git^22ccd8aaf6dce86184b6476493098ed8609e6a9c
+src-git podkop https://github.com/itdoginfo/podkop.git^da8bd40983aaab4d29614d38c8d6214d0a217e3e
+VPN_FEEDS
+export PODKOP_VERSION=0.7.24
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 cp "$kit_dir/config.seed" .config
 mkdir -p files/etc/uci-defaults
 cp "$kit_dir/files/etc/uci-defaults/99-nc3910-lan" files/etc/uci-defaults/
+# Retain a configured LAN during sysupgrade; use the requested subnet on a fresh install.
+cat > files/etc/uci-defaults/99-nc3910-lan <<'LAN_DEFAULTS'
+#!/bin/sh
+address=$(uci -q get network.lan.ipaddr)
+case "$address" in
+    ''|192.168.1.1) uci set network.lan.ipaddr='192.168.1.1/24'; uci commit network ;;
+esac
+exit 0
+LAN_DEFAULTS
+# VPN routing is enabled only after a real client profile has been configured.
+cat > files/etc/uci-defaults/98-nc3910-vpn <<'VPN_DEFAULTS'
+#!/bin/sh
+if [ -z "$(uci -q get network.awg0.private_key)" ]; then
+    /etc/init.d/podkop disable
+    /etc/init.d/sing-box disable
+fi
+exit 0
+VPN_DEFAULTS
+chmod 755 files/etc/uci-defaults/98-nc3910-vpn files/etc/uci-defaults/99-nc3910-lan
 make defconfig
 grep -qx 'CONFIG_TARGET_mediatek_filogic_DEVICE_netcraze_nc-3910=y' .config
+for package in kmod-amneziawg amneziawg-tools luci-proto-amneziawg podkop luci-app-podkop sing-box kmod-nft-tproxy kmod-tun; do
+    grep -qx "CONFIG_PACKAGE_${package}=y" .config || { echo "Missing VPN package: $package" >&2; exit 1; }
+done
 make download -j4
 make -j"${JOBS:-2}" V=s 2>&1 | tee build.log
 image_dir="$build_dir/bin/targets/mediatek/filogic"
