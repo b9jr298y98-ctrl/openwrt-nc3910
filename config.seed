@@ -1,0 +1,7 @@
+CONFIG_TARGET_mediatek=y
+CONFIG_TARGET_mediatek_filogic=y
+CONFIG_TARGET_mediatek_filogic_DEVICE_netcraze_nc-3910=y
+CONFIG_PACKAGE_luci=y
+CONFIG_PACKAGE_luci-i18n-base-ru=y
+CONFIG_VERSIONOPT=y
+CONFIG_VERSION_NUMBER="25.12.6-nc3910-experimental"
