@@ -1,17 +1,59 @@
-# Experimental OpenWrt for Netcraze NC-3910
+# Experimental OpenWrt for Keenetic Extra KN-1710
 
-Cloud build of OpenWrt 25.12.6 for Netcraze Challenger NC-3910. This is an experimental adaptation; hardware boot testing is pending. Building an image does not establish that it is safe to flash.
+Builds OpenWrt 25.12.6 for the MT7628A/128 MiB RAM/32 MiB SPI NOR KN-1710.
+Sources and package feeds are pinned. This is a new hardware port, not a
+relabelled Extra II binary. Boot testing and bootloader acceptance remain
+unverified. It must not be substituted for KN-1711 or KN-1713.
 
-Based on the KN-3910 port by Ioann Komarov: https://github.com/openwrt/openwrt/pull/25498 (commit a3b0c0c549d8a2ad99463c806c9ece9fef87c829). The 12 physical partition offsets and sizes were checked against an NC-3910 stock diagnostic log. GPIOs and bootloader acceptance have not been independently tested on NC-3910. Source file licenses are preserved in the patch.
+The device tree uses reset GPIO38, WPS GPIO37, FN GPIO5, Wi-Fi LED GPIO4,
+power LED GPIO11, internet LED GPIO44 and USB power GPIO6. The pinmux includes
+i2c, refclk and wdt as GPIO. The FN indicator is connected to MT7612 GPIO0;
+it is deliberately left unsupported because its driver route is unverified.
+Model: `Keenetic Extra (KN-1710)`; compatible: `keenetic,kn-1710`;
+ZNBG device identifier: `0x801710`.
 
-## Build
+The stock flash has two noncontiguous firmware banks of 14912 KiB each.
+OpenWrt combines these banks into a 29824 KiB virtual firmware partition.
+Bootloader, calibration and other intervening partitions remain read-only.
+Stock dual-firmware switching is not preserved by this layout.
 
-Open Actions → Build NC-3910 OpenWrt → Run workflow. Download the nc3910-experimental-firmware artifact after success. Build logs are retained even on failure. Artifacts expire after three days.
+Two configurations are built from the same source tree:
 
-The workflow uses a disposable Ubuntu 24.04 GitHub runner, frees space from unused SDKs and requires at least 30 GiB before compiling. It pins OpenWrt and feed revisions. Standard hosted runners are free for public repositories, subject to GitHub service rules.
+- `bootstrap`: LuCI with Russian translation, small factory image, sysupgrade
+  image and initramfs. Factory payload is restricted to one firmware bank.
+- `full`: AmneziaWG kernel module, utilities and LuCI protocol, Podkop with its
+  LuCI interface and full sing-box. The full sysupgrade image uses both banks;
+  an oversized factory image is deliberately omitted.
 
-The build contains LuCI and its Russian translation. Default LAN address: 192.168.100.1. No household network credentials or diagnostic files are included.
+A full sysupgrade image is for an already running compatible OpenWrt system,
+not direct upload to KeeneticOS. The recovery filename and acceptance procedure
+for initial installation must be established separately; this repository does
+not flash routers. Size, CRC, model, GPIO and partition checks are build gates,
+but are not a hardware boot test.
 
-The NC-3910 factory container uses device ID 0xC03910. The validator checks this ID, CRC32 and the FIT header. The port combines both stock firmware partitions; it does not preserve stock dual-firmware switching. Bootloader and calibration partitions are marked read-only.
+Default LAN on a fresh installation is `192.168.100.1/24`. Wi-Fi remains at
+OpenWrt defaults. AmneziaWG and Podkop contain no user profile, server address,
+key or household configuration. Podkop and sing-box are disabled initially.
+With 128 MiB RAM, proxy throughput and large rule sets require live testing.
+The 32 MiB flash also limits later on-device package upgrades; rebuilding the
+image is preferable to assuming there will be room for a second sing-box copy.
 
-No flashing is performed by this repository. A factory image targets first installation through the device-specific recovery procedure; sysupgrade is for an existing OpenWrt installation. Recovery acceptance on NC-3910 still requires verification. Do not substitute an image for KN-3911.
+In the cloud repository, this branch carries the self-contained source archive
+`kn1710-build-kit.tar.gz`; extract it into a new directory first. Use the build
+script inside that archive (the repository root also retains the NC-3910 kit).
+The `Build KN-1710 OpenWrt with VPN` workflow builds bootstrap and full in
+parallel, triggered by changes to this archive or the KN-1710 workflow.
+
+Inside the extracted kit, run `bash build-linux.sh /absolute/new/build/path` on a Linux machine with
+OpenWrt build dependencies and at least 30 GiB free space. The script checks
+both sets of outputs and saves verification results with SHA256 sums.
+
+Hardware evidence: the GPIO assignments and partition map were independently
+compared with KN-1710 stock firmware and live device diagnostics. Private
+diagnostics and stock firmware exports are not included in this build kit.
+
+Sources:
+- https://github.com/openwrt/openwrt/tree/v25.12.6
+- https://github.com/Slava-Shchipunov/awg-openwrt
+- https://github.com/itdoginfo/podkop/tree/0.7.24
+- https://github.com/keenetic/keenetic-sdk/tree/4.03/target/linux/mt7628/KN-1710
